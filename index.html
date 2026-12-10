@@ -25,10 +25,12 @@
 
   <div class="top-actions">
     <button class="btn ghost lang-btn" id="btnLang" title="Language / 语言"></button>
+    <button class="icon-btn" id="btnShare" data-i18n-title="btn.share_title" title="复制当前场景分享链接"></button>
     <button class="icon-btn" id="btnShot" data-i18n-title="btn.shot_title" title="导出当前画面为图片"></button>
     <button class="icon-btn" id="btnPause" data-i18n-title="btn.pause_title" title="暂停 (空格)"></button>
     <button class="icon-btn" id="btnStep" data-i18n-title="btn.step_title_top" title="单步推进 1/60 模拟秒 (S)"></button>
     <button class="icon-btn" id="btnResetField" data-i18n-title="btn.reset_title" title="重置波场"></button>
+    <button class="icon-btn" id="btnShortcuts" data-i18n-title="btn.shortcuts_title" title="快捷键一览 (?)"></button>
     <button class="btn ghost" id="btnAbout" data-i18n="btn.about">科学说明</button>
   </div>
 </header>
@@ -68,12 +70,31 @@
       <div class="hint" id="hint"></div>
       <div class="brush-cursor" id="brushCursor"></div>
 
+      <div class="scene-card" id="sceneCard" aria-live="polite">
+        <div class="scene-card-head">
+          <span class="scene-card-title" id="sceneCardTitle"></span>
+          <div class="scene-card-btns">
+            <button class="mini-btn" id="sceneCardToggle" aria-expanded="true" data-i18n-title="card.collapse_title" title="折叠 / 展开场景说明"></button>
+            <button class="mini-btn" id="sceneCardClose" data-i18n-title="card.close_title" title="隐藏场景说明">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="scene-card-body" id="sceneCardBody">
+          <p class="scene-card-desc" id="sceneCardDesc"></p>
+          <p class="scene-card-tip"><span class="tip-badge" data-i18n="card.try">试一试</span><span id="sceneCardTip"></span></p>
+        </div>
+      </div>
+
       <div class="scope" id="scopePanel" hidden>
         <div class="scope-head">
           <span data-i18n="scope.title">探针读数</span>
-          <button class="mini-btn" id="scopeClose" data-i18n-title="scope.close_title" title="移除探针">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
-          </button>
+          <div class="scope-actions">
+            <button class="scope-listen" id="scopeListen" aria-pressed="false" data-i18n-title="scope.listen_title" title="将探针波形转为实时音频"></button>
+            <button class="mini-btn" id="scopeClose" data-i18n-title="scope.close_title" title="移除探针">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
         </div>
         <canvas id="scopeCanvas" width="480" height="150"></canvas>
         <div class="scope-read" id="scopeRead">—</div>
@@ -156,11 +177,12 @@
         <input type="range" id="brush" min="3" max="20" step="1" value="8">
         <span class="val" id="brushVal">8 格</span>
       </div>
-      <div class="ctl-row" data-i18n-title="field.wallmat_title" title="反射墙完全反弹波;吸波墙近似吸收(消声尖劈的一维类比)">
+      <div class="ctl-row" data-i18n-title="field.wallmat_title" title="反射墙完全反弹波;吸波墙近似吸收;玻璃为折射介质(n ≈ 1.6)">
         <span class="lab" data-i18n="field.wallmat">墙体材质</span>
         <div class="seg small" data-group="wallmat">
           <button data-val="0" class="active" data-i18n="wallmat.0">反射墙</button>
           <button data-val="1" data-i18n="wallmat.1">吸波墙</button>
+          <button data-val="2" data-i18n="wallmat.2">玻璃</button>
         </div>
       </div>
       <p class="note" data-i18n="field.note">C = c·Δt/Δx ≤ 1/√2 保证数值稳定；时间流速减慢可细看衍射过程。</p>
@@ -174,6 +196,7 @@
         <button class="btn" id="btnResetField2" data-i18n="btn.reset">重置波场</button>
       </div>
       <div class="btn-row">
+        <button class="btn" id="btnUndoWall" disabled data-i18n-title="btn.undo_wall_title" title="撤销上一步墙体绘制或清除 (Ctrl+Z，最多 10 步)" data-i18n="btn.undo_wall">撤销墙体</button>
         <button class="btn danger" id="btnClearWalls" data-i18n="btn.clear_walls">清除障碍</button>
         <button class="btn danger" id="btnClearSrcs" data-i18n="btn.clear_srcs">清除波源</button>
       </div>
@@ -228,6 +251,32 @@
       </ul>
       <h3 data-i18n="about.perf.h">性能与隐私</h3>
       <p data-i18n="about.perf.p">全部计算在浏览器本地完成：WebGL2 fragment shader 上运行 FDTD，约百万格点 × 180 子步/秒（1× 流速），无任何数据上传或外部依赖。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 快捷键弹窗 -->
+<div class="modal" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" hidden>
+  <div class="modal-card modal-card-sm">
+    <div class="modal-head">
+      <h2 id="shortcutsTitle" data-i18n="keys.title">快捷键一览</h2>
+      <button class="icon-btn" id="btnCloseShortcuts" data-i18n-title="btn.close" title="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="keys-list">
+        <div class="key-row"><kbd>Space</kbd><span data-i18n="keys.space">暂停 / 继续模拟</span></div>
+        <div class="key-row"><kbd>S</kbd><span data-i18n="keys.s">单步推进 1/60 模拟秒</span></div>
+        <div class="key-row"><kbd>R</kbd><span data-i18n="keys.r">重置波场</span></div>
+        <div class="key-row"><kbd>1</kbd>–<kbd>5</kbd><span data-i18n="keys.tools">切换工具（波源 / 脉冲 / 墙体 / 擦除 / 探针）</span></div>
+        <div class="key-row"><kbd>Shift</kbd>+<kbd>Drag</kbd><span data-i18n="keys.shift">绘制或擦除笔直墙体（自动吸附 0° / 45° / 90°）</span></div>
+        <div class="key-row"><kbd>R-Click</kbd><span data-i18n="keys.rclick">任意工具下右键拖动快速擦除</span></div>
+        <div class="key-row"><kbd>Ctrl</kbd>+<kbd>Z</kbd><span data-i18n="keys.undo">撤销上一步墙体编辑（最多 10 步）</span></div>
+        <div class="key-row"><kbd>V</kbd><span data-i18n="keys.v">切换波形场 / 强度场视图</span></div>
+        <div class="key-row"><kbd>P</kbd><span data-i18n="keys.p">循环切换配色方案</span></div>
+        <div class="key-row"><kbd>?</kbd><span data-i18n="keys.q">显示 / 隐藏快捷键一览</span></div>
+      </div>
     </div>
   </div>
 </div>

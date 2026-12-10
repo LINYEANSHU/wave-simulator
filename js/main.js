@@ -99,7 +99,10 @@
 
     WL.ui.init();
     fit(true);
-    WL.ui.loadScene('slit2', true);
+    const params = new URLSearchParams(location.search);
+    const reqScene = params.get('scene');
+    const initialScene = (reqScene && Object.hasOwn(WL.SCENES, reqScene)) ? reqScene : 'slit2';
+    WL.ui.loadScene(initialScene, true);
 
     window.addEventListener('resize', () => fit(false));
 

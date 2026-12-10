@@ -20,6 +20,8 @@
       'btn.lang': '🌐 EN',
       'btn.about': '科学说明',
       'btn.close': '关闭',
+      'btn.share_title': '复制当前场景分享链接',
+      'btn.shortcuts_title': '快捷键一览 (?)',
       'btn.shot_title': '导出当前画面为图片',
       'btn.pause_title': '暂停 (空格)',
       'btn.resume_title': '继续 (空格)',
@@ -30,6 +32,8 @@
       'btn.step': '单步',
       'btn.step2_title': '暂停并前进 3 个时间步(1/60 模拟秒,快捷键 S)',
       'btn.reset': '重置波场',
+      'btn.undo_wall': '撤销墙体',
+      'btn.undo_wall_title': '撤销上一步墙体绘制或清除 (Ctrl+Z，最多 10 步)',
       'btn.clear_walls': '清除障碍',
       'btn.clear_srcs': '清除波源',
 
@@ -43,6 +47,12 @@
       'scope.title': '探针读数',
       'scope.close_title': '移除探针',
       'scope.fmeas': '实测频率',
+      'scope.listen': '试听',
+      'scope.listen_on': '试听中',
+      'scope.listen_title': '将探针波形转为实时音频（音高随频率变化，音量随 RMS 变化）',
+      'card.try': '试一试',
+      'card.collapse_title': '折叠 / 展开场景说明',
+      'card.close_title': '隐藏场景说明',
 
       'sec.view': '视图',
       'view.wave': '波形场',
@@ -88,9 +98,10 @@
       'field.brush': '画笔粗细',
       'field.brush_title': '墙体/擦除笔刷半径(格)',
       'field.wallmat': '墙体材质',
-      'field.wallmat_title': '反射墙完全反弹波;吸波墙近似吸收(消声尖劈的一维类比)',
+      'field.wallmat_title': '反射墙完全反弹波;吸波墙近似吸收;玻璃为折射介质(n ≈ 1.6),波速减慢产生折射与聚焦',
       'wallmat.0': '反射墙',
       'wallmat.1': '吸波墙',
+      'wallmat.2': '玻璃',
       'field.note': 'C = c·Δt/Δx ≤ 1/√2 保证数值稳定；时间流速减慢可细看衍射过程。',
 
       'sec.actions': '操作',
@@ -105,11 +116,11 @@
       'experiment.saveFailed': '无法写入本地实验存档。',
       'experiment.restoreFailed': '无法读取这个实验存档。',
 
-      'hint.source': '点击空白处放置波源 · 拖动已有波源调整位置',
+      'hint.source': '点击空白处放置波源 · 拖动波源、探针或观察屏可随时调整位置',
       'hint.pulse': '点击或拖动,激发涟漪脉冲',
-      'hint.wall': '按住左键拖动绘制障碍墙 · 材质可在下方切换',
-      'hint.erase': '按住拖动擦除障碍 · 任意工具下右键拖动也可擦除',
-      'hint.probe': '点击放置探针,查看该点波形与实测频率',
+      'hint.wall': '按住拖动绘制障碍 · 按住 Shift 画直线 · 材质可在下方切换',
+      'hint.erase': '按住拖动擦除障碍 · 按住 Shift 直线擦除 · 右键随时可擦除',
+      'hint.probe': '点击或拖动放置探针,查看波形、RMS 与实测频率',
 
       'hud.grid': '网格',
       'hud.cells': '格',
@@ -123,7 +134,26 @@
       'toast.walls_cleared': '障碍已清除',
       'toast.srcs_cleared': '波源已清除',
       'toast.screen_on': '观察屏已开启 · 时均强度剖面',
-      'toast.welcome': '欢迎来到 WaveLab · 五种工具:波源、脉冲、墙体、擦除、探针',
+      'toast.welcome': '欢迎来到 WaveLab · 试试透镜聚焦、马赫锥，或按 ? 查看快捷键',
+      'toast.undo_ok': '已撤销一步墙体编辑',
+      'toast.undo_empty': '没有可撤销的墙体编辑',
+      'toast.link_copied': '已复制「{name}」场景链接',
+      'toast.link_copy_fail': '无法复制链接，请从地址栏手动复制',
+      'toast.audio_unsupported': '当前浏览器不支持 Web Audio 音频输出',
+      'toast.view_switched': '视图 · {name}',
+      'toast.pal_switched': '配色 · {name}',
+
+      'keys.title': '快捷键一览',
+      'keys.space': '暂停 / 继续模拟',
+      'keys.s': '单步推进 1/60 模拟秒',
+      'keys.r': '重置波场',
+      'keys.tools': '切换工具（波源 / 脉冲 / 墙体 / 擦除 / 探针）',
+      'keys.shift': '绘制或擦除笔直墙体（自动吸附 0° / 45° / 90°）',
+      'keys.rclick': '任意工具下右键拖动快速擦除',
+      'keys.undo': '撤销上一步墙体编辑（最多 10 步）',
+      'keys.v': '切换波形场 / 强度场视图',
+      'keys.p': '循环切换配色方案',
+      'keys.q': '显示 / 隐藏快捷键一览',
 
       'fatal.title': '无法启动模拟',
       'fatal.tip': '请使用最新版 Chrome / Edge / Firefox 打开本页面（需要支持 WebGL2 与浮点纹理渲染）。',
@@ -143,7 +173,7 @@
       'about.src.h': '波源',
       'about.src.p': '采用<b>软波源</b>：每步在源区叠加 A·sin(2πft + φ₀) 源项，对外行波近乎透明。点源为高斯窗（σ ≈ 2 格），平面波源为竖直高斯条带。每个波源可独立设定初相位 φ₀：两源反相（相差 180°）即偶极辐射。脉冲工具向场注入一次高斯位移。<b>多普勒场景</b>中的波源以恒定速度往复运动，可观察前方波前压缩、后方疏张。',
       'about.bound.h': '障碍与边界条件',
-      'about.bound.p': '<b>反射墙</b>内部格点每步强制 u = 0（狄利克雷硬边界），完全反射；<b>吸波墙</b>对墙内格点施加强速度阻尼，近似无反射软材料（消声尖劈的一维类比），可用于建造"安静"的屏障。外边界两种近似：',
+      'about.bound.p': '<b>反射墙</b>内部格点每步强制 u = 0（狄利克雷硬边界），完全反射；<b>吸波墙</b>对墙内格点施加强速度阻尼，近似无反射软材料（消声尖劈的一维类比）；<b>玻璃介质</b>将局部波速降至 c/n（折射率 n ≈ 1.6），自然涌现斯涅尔折射、透镜聚焦与界面部分反射。外边界两种近似：',
       'about.bound.absorb': '<b>吸收</b>：边缘约 11% 区域设置立方渐变的速度阻尼"海绵层"（能量单调耗散）；是完美匹配层（PML）的简化替代，存在微弱残余反射。',
       'about.bound.reflect': '<b>反射</b>：最外一圈格点 u = 0，等效刚性壁，可观察驻波与腔内共振。',
       'about.meas.h': '测量工具',
@@ -168,6 +198,8 @@
       'btn.lang': '🌐 中文',
       'btn.about': 'How it works',
       'btn.close': 'Close',
+      'btn.share_title': 'Copy shareable scene link',
+      'btn.shortcuts_title': 'Keyboard shortcuts (?)',
       'btn.shot_title': 'Export the current frame as PNG',
       'btn.pause_title': 'Pause (Space)',
       'btn.resume_title': 'Resume (Space)',
@@ -178,6 +210,8 @@
       'btn.step': 'Step',
       'btn.step2_title': 'Pause, then advance 3 time steps (1/60 s of sim time, key S)',
       'btn.reset': 'Reset field',
+      'btn.undo_wall': 'Undo wall',
+      'btn.undo_wall_title': 'Undo last wall edit or clear (Ctrl+Z, up to 10 steps)',
       'btn.clear_walls': 'Clear walls',
       'btn.clear_srcs': 'Clear sources',
 
@@ -190,7 +224,13 @@
       'screen.label': 'Screen · time-avg intensity',
       'scope.title': 'Probe reading',
       'scope.close_title': 'Remove probe',
-      'scope.fmeas': 'measured f',
+      'scope.fmeas': 'f',
+      'scope.listen': 'Listen',
+      'scope.listen_on': 'Listening',
+      'scope.listen_title': 'Sonify the live probe waveform (pitch tracks frequency, volume tracks RMS)',
+      'card.try': 'Try this',
+      'card.collapse_title': 'Collapse / expand scene card',
+      'card.close_title': 'Hide scene card',
 
       'sec.view': 'View',
       'view.wave': 'Wave field',
@@ -236,9 +276,10 @@
       'field.brush': 'Brush size',
       'field.brush_title': 'Wall/eraser brush radius (cells)',
       'field.wallmat': 'Wall material',
-      'field.wallmat_title': 'Reflective walls bounce waves back completely; absorbing walls damp them approximately (a 1-D analogue of anechoic wedges)',
-      'wallmat.0': 'Reflective',
-      'wallmat.1': 'Absorbing',
+      'field.wallmat_title': 'Reflective bounces waves; absorbing damps them; glass is a slow dielectric (n ≈ 1.6) that refracts and focuses waves',
+      'wallmat.0': 'Reflect',
+      'wallmat.1': 'Absorb',
+      'wallmat.2': 'Glass',
       'field.note': 'C = c·Δt/Δx ≤ 1/√2 keeps the scheme stable; slow the playback down to watch diffraction up close.',
 
       'sec.actions': 'Actions',
@@ -253,11 +294,11 @@
       'experiment.saveFailed': 'Could not write the local experiment save.',
       'experiment.restoreFailed': 'Could not read this experiment save.',
 
-      'hint.source': 'Click empty space to place a source · drag an existing one to move it',
+      'hint.source': 'Click to place a source · drag sources, probe, or screen line directly',
       'hint.pulse': 'Click or drag to launch ripple pulses',
-      'hint.wall': 'Hold and drag to draw walls · switch material below',
-      'hint.erase': 'Hold and drag to erase · right-click drag erases with any tool',
-      'hint.probe': 'Click to drop a probe and watch the waveform & measured frequency there',
+      'hint.wall': 'Drag to draw walls · hold Shift for straight lines · switch material below',
+      'hint.erase': 'Drag to erase · hold Shift for straight lines · right-click erases with any tool',
+      'hint.probe': 'Click or drag to place a probe and read waveform, RMS & measured frequency',
 
       'hud.grid': 'Grid',
       'hud.cells': 'cells',
@@ -271,7 +312,26 @@
       'toast.walls_cleared': 'Walls cleared',
       'toast.srcs_cleared': 'Sources cleared',
       'toast.screen_on': 'Screen on · time-averaged intensity profile',
-      'toast.welcome': 'Welcome to WaveLab · five tools: source, pulse, wall, eraser, probe',
+      'toast.welcome': 'Welcome to WaveLab · try Convex Lens, Mach Cone, or press ? for shortcuts',
+      'toast.undo_ok': 'Undid last wall edit',
+      'toast.undo_empty': 'Nothing to undo',
+      'toast.link_copied': 'Copied link for “{name}”',
+      'toast.link_copy_fail': 'Could not copy link — copy it from the address bar',
+      'toast.audio_unsupported': 'Web Audio is not supported in this browser',
+      'toast.view_switched': 'View · {name}',
+      'toast.pal_switched': 'Palette · {name}',
+
+      'keys.title': 'Keyboard Shortcuts',
+      'keys.space': 'Pause / resume simulation',
+      'keys.s': 'Advance one step (1/60 sim s)',
+      'keys.r': 'Reset wave field',
+      'keys.tools': 'Switch tool (Source / Pulse / Wall / Erase / Probe)',
+      'keys.shift': 'Draw or erase straight lines (snaps to 0° / 45° / 90°)',
+      'keys.rclick': 'Right-click drag to erase with any tool',
+      'keys.undo': 'Undo wall edit (up to 10 steps)',
+      'keys.v': 'Toggle Wave / Intensity view',
+      'keys.p': 'Cycle color palette',
+      'keys.q': 'Show / hide this shortcuts guide',
 
       'fatal.title': 'The simulation cannot start',
       'fatal.tip': 'Open this page with an up-to-date Chrome, Edge or Firefox (WebGL2 and float-texture rendering are required).',
@@ -291,7 +351,7 @@
       'about.src.h': 'Sources',
       'about.src.p': 'Sources are <b>soft</b>: at every step a term A·sin(2πft + φ₀) is added inside the source region, so outgoing waves pass through almost unreflected. A point source uses a Gaussian window (σ ≈ 2 cells); a plane-wave source is a vertical Gaussian strip. Each source has an independent initial phase φ₀ — two sources 180° out of phase make a dipole radiator. The pulse tool injects a single Gaussian displacement into the field. In the <b>Doppler scene</b> the source moves back and forth at constant speed: wavefronts compress ahead of it and stretch out behind.',
       'about.bound.h': 'Obstacles & boundary conditions',
-      'about.bound.p': 'Inside a <b>reflective wall</b>, grid cells are forced to u = 0 every step (a hard Dirichlet boundary), giving perfect reflection. An <b>absorbing wall</b> applies strong velocity damping to the cells it covers — an approximate, reflection-free soft material (a 1-D analogue of anechoic wedge foam) — useful for building quiet barriers. The outer edge of the field is handled in one of two ways:',
+      'about.bound.p': 'Inside a <b>reflective wall</b>, grid cells are forced to u = 0 every step (a hard Dirichlet boundary), giving perfect reflection. An <b>absorbing wall</b> applies strong velocity damping to the cells it covers — an approximate, reflection-free soft material (a 1-D analogue of anechoic wedge foam). A <b>glass / lens medium</b> lowers the local wave speed to c/n (refractive index n ≈ 1.6), naturally producing Snell refraction, lens focusing, and partial Fresnel reflection. The outer edge of the field is handled in one of two ways:',
       'about.bound.absorb': '<b>Absorbing</b>: roughly the outer 11% of the field is a sponge layer with a cubic velocity-damping ramp (energy is dissipated monotonically). It is a simplified stand-in for a perfectly matched layer (PML) and leaves a faint residual reflection.',
       'about.bound.reflect': '<b>Reflecting</b>: the outermost ring of cells is held at u = 0, equivalent to a rigid wall — good for watching standing waves and cavity resonances.',
       'about.meas.h': 'Measurement tools',
@@ -327,9 +387,10 @@
     return s;
   }
 
-  /** 场景名称/简介按当前语言取用 */
+  /** 场景名称/简介/操作提示按当前语言取用 */
   function sceneName(sc) { return lang === 'en' && sc.nameEn ? sc.nameEn : sc.name; }
   function sceneDesc(sc) { return lang === 'en' && sc.descEn ? sc.descEn : sc.desc; }
+  function sceneTip(sc) { return lang === 'en' && sc.tipEn ? sc.tipEn : (sc.tip || ''); }
 
   /** 将当前语言应用到全部静态节点与文档属性 */
   function applyAll() {
@@ -352,7 +413,7 @@
     if (WL.ui && typeof WL.ui.onLanguageChange === 'function') WL.ui.onLanguageChange();
   }
 
-  WL.i18n = { t, applyAll, set, sceneName, sceneDesc, lang: () => lang };
+  WL.i18n = { t, applyAll, set, sceneName, sceneDesc, sceneTip, lang: () => lang };
   WL.t = t; // 常用快捷方式
   applyAll(); // 首次应用(脚本位于 body 末尾,DOM 已就绪)
 })();

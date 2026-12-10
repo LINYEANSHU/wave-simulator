@@ -25,6 +25,12 @@
   const ICON_RESET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.6-6.3"/><path d="M3 4v5h5"/></svg>';
   const ICON_CAMERA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h3l1.6-2.4a1 1 0 0 1 .84-.6h5.12a1 1 0 0 1 .84.6L17 8.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.2"/></svg>';
   const ICON_STEP = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 5.5v13a1 1 0 0 0 1.54.84l10-6.5a1 1 0 0 0 0-1.68l-10-6.5A1 1 0 0 0 5 5.5Z"/><rect x="18.2" y="5" width="2.3" height="14" rx="1"/></svg>';
+  const ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 1 0-7.07-7.07L10.9 5"/><path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 1 0 7.07 7.07L13.1 19"/></svg>';
+  const ICON_KEYS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.7-2.5 2-2.5 3.6"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor" stroke="none"/></svg>';
+  const ICON_VOL_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+  const ICON_VOL_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+  const ICON_CHEVRON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+  const ICON_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 
   /* 提示文案 key,经 i18n 按当前语言取词 */
   const HINTS = {
@@ -71,6 +77,21 @@
   let screenRevision = -1;
   let sampledColumn = -1;
   let frameNo = 0;
+
+  /* 探针 Web Audio 声化(按需由用户点击初始化) */
+  let audioOn = false;
+  let audioCtx = null;
+  let audioOsc = null;
+  let audioGain = null;
+  let lastProbeRms = 0;
+  let lastProbeFreq = 0;
+
+  /* 墙体 10 步撤销栈(保存 maskCanvas 的 ImageData) */
+  const MAX_WALL_UNDO = 10;
+  const wallUndo = [];
+
+  /* 场景说明卡折叠状态 */
+  let cardCollapsed = false;
 
   /* ---------------- 基础组件 ---------------- */
 
@@ -222,15 +243,79 @@
   function clearProbe() {
     sim.probe = null;
     el.scopePanel.hidden = true;
+    setProbeAudio(false);
     resetMeasurements();
   }
 
   function resetMeasurements() {
     probeCount = 0; probeHead = 0; probePeak = 0.3;
+    lastProbeRms = 0; lastProbeFreq = 0;
     el.scopeRead.textContent = '—';
     scopeDirty = true;
     screenPeak = 0.2;
     screenRevision = -1;
+    updateProbeAudio(0, 0);
+  }
+
+  function syncListenBtn() {
+    if (!el.scopeListen) return;
+    el.scopeListen.setAttribute('aria-pressed', audioOn ? 'true' : 'false');
+    el.scopeListen.innerHTML = (audioOn ? ICON_VOL_ON : ICON_VOL_OFF) +
+      `<span>${t(audioOn ? 'scope.listen_on' : 'scope.listen')}</span>`;
+  }
+
+  function initProbeAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return true;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) {
+      toast(t('toast.audio_unsupported'));
+      return false;
+    }
+    try {
+      audioCtx = new Ctx();
+      audioOsc = audioCtx.createOscillator();
+      audioOsc.type = 'sine';
+      audioOsc.frequency.value = 240;
+      audioGain = audioCtx.createGain();
+      audioGain.gain.value = 0;
+      audioOsc.connect(audioGain);
+      audioGain.connect(audioCtx.destination);
+      audioOsc.start();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return true;
+    } catch (_) {
+      audioCtx = null; audioOsc = null; audioGain = null;
+      toast(t('toast.audio_unsupported'));
+      return false;
+    }
+  }
+
+  function updateProbeAudio(rms, fMeas) {
+    if (!audioCtx || !audioGain || !audioOsc) return;
+    const now = audioCtx.currentTime;
+    if (!audioOn || !sim || !sim.probe || state.paused || rms < 0.0015) {
+      audioGain.gain.setTargetAtTime(0, now, 0.035);
+      return;
+    }
+    const freq = Math.min(1200, Math.max(120, (fMeas > 0.25 ? fMeas : 4.0) * 60));
+    const gain = Math.min(0.28, rms * 0.72);
+    audioOsc.frequency.setTargetAtTime(freq, now, 0.05);
+    audioGain.gain.setTargetAtTime(gain, now, 0.04);
+  }
+
+  function setProbeAudio(on) {
+    if (on) {
+      if (!initProbeAudio()) { audioOn = false; syncListenBtn(); return; }
+      audioOn = true;
+      updateProbeAudio(lastProbeRms, lastProbeFreq);
+    } else {
+      audioOn = false;
+      updateProbeAudio(0, 0);
+    }
+    syncListenBtn();
   }
 
   function sampleProbe(force) {
@@ -293,8 +378,22 @@
     }
     const span = Math.max(0.2, tEnd - tStart);
     const fMeas = cross / 2 / span;
+    // 短窗 RMS(约 0.35 模拟秒):既平滑又灵敏响应拍频起伏与马赫激波
+    let rmsWin = 0, rmsSumSq = 0;
+    const tLatest = probeTime[(probeHead - 1 + PROBE_N) % PROBE_N];
+    for (let k = 0; k < n; k++) {
+      const idx = (probeHead - 1 - k + PROBE_N * 2) % PROBE_N;
+      const dv = probeBuf[idx] - mean;
+      rmsSumSq += dv * dv;
+      rmsWin++;
+      if (rmsWin >= 8 && tLatest - probeTime[idx] >= 0.35) break;
+    }
+    const rms = Math.sqrt(rmsSumSq / Math.max(1, rmsWin));
+    lastProbeRms = rms;
+    lastProbeFreq = fMeas;
+    updateProbeAudio(rms, fMeas);
     const cur = probeBuf[(probeHead - 1 + PROBE_N) % PROBE_N];
-    el.scopeRead.textContent = `u = ${(cur >= 0 ? '+' : '')}${cur.toFixed(3)} · ${t('scope.fmeas')} ≈ ${fMeas.toFixed(2)} Hz`;
+    el.scopeRead.textContent = `u = ${(cur >= 0 ? '+' : '')}${cur.toFixed(3)} · RMS ${rms.toFixed(3)} · ${t('scope.fmeas')} ≈ ${fMeas.toFixed(2)} Hz`;
   }
 
   /* ---------------- 观察屏 ---------------- */
@@ -411,6 +510,75 @@
     });
   }
 
+  /* ---------------- 墙体撤销栈 & 场景卡 & 分享链接 ---------------- */
+
+  function syncUndoBtn() {
+    if (el.btnUndoWall) el.btnUndoWall.disabled = wallUndo.length === 0;
+  }
+
+  function pushWallUndo() {
+    wallUndo.push(sim.getMaskImageData());
+    if (wallUndo.length > MAX_WALL_UNDO) wallUndo.shift();
+    syncUndoBtn();
+  }
+
+  function clearWallUndo() {
+    wallUndo.length = 0;
+    syncUndoBtn();
+  }
+
+  function undoWall() {
+    if (!wallUndo.length) { toast(t('toast.undo_empty'), 1800); return; }
+    sim.putMaskImageData(wallUndo.pop());
+    syncUndoBtn();
+    toast(t('toast.undo_ok'), 1800);
+  }
+
+  function updateSceneCard(reopen = false) {
+    if (!el.sceneCard) return;
+    const sc = WL.SCENES[state.scene];
+    if (!sc) return;
+    if (reopen) el.sceneCard.hidden = false;
+    el.sceneCardTitle.textContent = i18n.sceneName(sc);
+    el.sceneCardDesc.textContent = i18n.sceneDesc(sc) || '';
+    const tipText = i18n.sceneTip(sc);
+    el.sceneCardTip.textContent = tipText;
+    el.sceneCardTip.parentElement.hidden = !tipText;
+    el.sceneCard.classList.toggle('collapsed', cardCollapsed);
+    el.sceneCardToggle.setAttribute('aria-expanded', cardCollapsed ? 'false' : 'true');
+    el.sceneCardToggle.innerHTML = cardCollapsed ? ICON_CHEVRON_DOWN : ICON_CHEVRON_UP;
+  }
+
+  async function shareSceneLink() {
+    const url = new URL(window.location.href);
+    url.searchParams.set('scene', state.scene);
+    const href = url.toString();
+    try {
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        history.replaceState(null, '', url);
+      }
+    } catch (_) {}
+    const sc = WL.SCENES[state.scene];
+    const name = sc ? i18n.sceneName(sc) : state.scene;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(href);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = href;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      toast(t('toast.link_copied', { name }));
+    } catch (_) {
+      toast(t('toast.link_copy_fail'));
+    }
+  }
+
   /* ---------------- 场景加载 ---------------- */
 
   function barrierGaps(x, w, gaps) {
@@ -431,10 +599,12 @@
     if (!sc || !sim) return;
     sim.sources.length = 0;
     sim.clearWalls();
+    clearWallUndo();
     sim.resetField();
     sim.view = sc.view != null ? sc.view : 0;
     sim.bound = sc.bound != null ? sc.bound : 0;
     if (sc.gain != null) { sim.gain = sc.gain; handles.gain.sync(sc.gain); }
+    if (sc.C != null) { sim.C = sc.C; handles.speed.sync(sc.C * 100); }
     if (sc.screen) { sim.screen.nx = sc.screen.nx; sim.screen.on = sc.screen.on; }
     else { sim.screen.on = false; }
     syncScreenControls();
@@ -443,11 +613,13 @@
     else clearProbe();
 
     const api = {
-      W: sim.w, H: sim.h,
+      W: sim.w, H: sim.h, C: sim.C,
       addSource(o) { return addSource({ x: o.nx * sim.w, y: o.ny * sim.h }, o); },
       barrierGaps,
-      wallRect: (x, y, w, h) => sim.wallRect(x, y, w, h),
-      wallStroke: (x0, y0, x1, y1, r) => sim.wallStroke(x0, y0, x1, y1, r),
+      wallRect: (x, y, w, h, mat = 0) => sim.wallRect(x, y, w, h, mat),
+      wallStroke: (x0, y0, x1, y1, r, mat = 0) => sim.wallStroke(x0, y0, x1, y1, r, mat),
+      glassPoly: (pts) => sim.glassPoly(pts),
+      glassLens: (cx, cy, halfH, radius) => sim.glassLens(cx, cy, halfH, radius),
     };
     sc.build(api);
 
@@ -458,9 +630,17 @@
     syncSceneTabs();
     refreshCards();
     syncOverlaySize();
+    updateSceneCard(true);
     if (!quiet) {
+      try {
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+          const u = new URL(window.location.href);
+          u.searchParams.set('scene', id);
+          history.replaceState(null, '', u);
+        }
+      } catch (_) {}
       const name = i18n.sceneName(sc);
-      toast(t('toast.scene_loaded', { name }) + (sc.desc ? ' — ' + i18n.sceneDesc(sc) : ''));
+      toast(t('toast.scene_loaded', { name }));
     }
   }
 
@@ -494,6 +674,7 @@
         throw new Error('Invalid mask dimensions');
       }
       sim.restoreWallMask(image);
+      clearWallUndo();
       sim.sources.length = 0;
       for (const source of setup.sources) {
         addSource({ x: source.nx * sim.w, y: source.ny * sim.h }, source).on = source.on;
@@ -527,6 +708,7 @@
       if (setup.probe) setProbe(setup.probe.nx, setup.probe.ny);
       else clearProbe();
       syncOverlaySize();
+      updateSceneCard(false);
       hud(1);
       toast(t('experiment.restored'));
     } catch {
@@ -538,12 +720,43 @@
 
   /* ---------------- 工具与指针交互 ---------------- */
 
+  function syncBrushCursorMat() {
+    if (!el.brushCursor) return;
+    el.brushCursor.dataset.mat = state.tool === 'erase' ? 'erase' : String(state.wallMat);
+  }
+
   function setTool(tool) {
     state.tool = tool;
     $$('#toolbar .tool-btn').forEach((b) => b.classList.toggle('active', b.dataset.tool === tool));
     el.hint.textContent = t(HINTS[tool]);
     const showBrush = tool === 'wall' || tool === 'erase';
     el.brushCursor.style.display = showBrush ? 'block' : 'none';
+    el.canvas.style.cursor = showBrush ? 'none' : '';
+    syncBrushCursorMat();
+  }
+
+  function hitProbe(g) {
+    if (!sim.probe) return false;
+    return Math.hypot(g.x - sim.probe.nx * sim.w, g.y - sim.probe.ny * sim.h) < 16;
+  }
+
+  function hitScreen(g) {
+    if (!sim.screen.on) return false;
+    return Math.abs(g.x - sim.screen.nx * sim.w) < 11;
+  }
+
+  /** Shift 直线绘制: 靠近 0°/45°/90°/135°/180° 时磁吸对齐 */
+  function snapStraight(x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return { x: x1, y: y1 };
+    const ang = Math.atan2(dy, dx);
+    const step = Math.PI / 4;
+    const nearest = Math.round(ang / step) * step;
+    if (Math.abs(ang - nearest) < (8 * Math.PI) / 180) {
+      return { x: x0 + Math.cos(nearest) * len, y: y0 + Math.sin(nearest) * len };
+    }
+    return { x: x1, y: y1 };
   }
 
   function onDown(e) {
@@ -551,22 +764,60 @@
     const g = toGrid(e);
     try { el.canvas.setPointerCapture(e.pointerId); } catch (_) {}
     if (e.button === 2 || state.tool === 'erase') {
-      drag = { mode: 'erase', lx: g.x, ly: g.y };
+      pushWallUndo();
+      const baseSnap = wallUndo[wallUndo.length - 1];
+      drag = { mode: 'erase', lx: g.x, ly: g.y, sx: g.x, sy: g.y, straight: e.shiftKey, baseSnap };
       sim.eraseDot(g.x, g.y, state.brush);
     } else if (state.tool === 'wall') {
-      drag = { mode: 'wall', lx: g.x, ly: g.y };
+      pushWallUndo();
+      const baseSnap = wallUndo[wallUndo.length - 1];
+      drag = { mode: 'wall', lx: g.x, ly: g.y, sx: g.x, sy: g.y, straight: e.shiftKey, baseSnap };
       sim.wallDot(g.x, g.y, state.brush);
     } else if (state.tool === 'pulse') {
-      drag = { mode: 'pulse', px: g.x, py: g.y };
-      sim.impulse(g.x, g.y, 1.0, 5.5);
+      if (hitProbe(g)) {
+        drag = { mode: 'probe' };
+        el.canvas.style.cursor = 'grabbing';
+        setProbe(g.x / sim.w, g.y / sim.h);
+      } else if (hitScreen(g)) {
+        drag = { mode: 'screen' };
+        el.canvas.style.cursor = 'ew-resize';
+      } else {
+        drag = { mode: 'pulse', px: g.x, py: g.y };
+        sim.impulse(g.x, g.y, 1.0, 5.5);
+      }
     } else if (state.tool === 'probe') {
-      drag = { mode: 'probe' };
-      setProbe(g.x / sim.w, g.y / sim.h);
+      if (hitScreen(g) && !hitProbe(g)) {
+        drag = { mode: 'screen' };
+        el.canvas.style.cursor = 'ew-resize';
+      } else {
+        drag = { mode: 'probe' };
+        el.canvas.style.cursor = 'grabbing';
+        setProbe(g.x / sim.w, g.y / sim.h);
+      }
     } else {
       const i = pickSource(g);
-      if (i >= 0) {
+      const onProbe = hitProbe(g);
+      let grabProbe = false;
+      if (onProbe) {
+        if (i < 0) grabProbe = true;
+        else {
+          const s = sim.sources[i];
+          const dSrc = s.type === 0 ? Math.hypot(g.x - s.nx * sim.w, g.y - s.ny * sim.h) : Math.abs(g.x - s.nx * sim.w);
+          const dPrb = Math.hypot(g.x - sim.probe.nx * sim.w, g.y - sim.probe.ny * sim.h);
+          grabProbe = dPrb <= dSrc;
+        }
+      }
+      if (grabProbe) {
+        drag = { mode: 'probe' };
+        el.canvas.style.cursor = 'grabbing';
+        setProbe(g.x / sim.w, g.y / sim.h);
+      } else if (i >= 0) {
         select(i);
         drag = { mode: 'src', idx: i };
+        el.canvas.style.cursor = 'grabbing';
+      } else if (hitScreen(g)) {
+        drag = { mode: 'screen' };
+        el.canvas.style.cursor = 'ew-resize';
       } else {
         if (sim.sources.length >= 8) {
           toast(t('toast.src_limit'));
@@ -576,6 +827,7 @@
         addSource(g);
         select(sim.sources.length - 1);
         drag = { mode: 'src', idx: sim.sources.length - 1 };
+        el.canvas.style.cursor = 'grabbing';
       }
     }
   }
@@ -590,14 +842,37 @@
       el.brushCursor.style.width = d + 'px';
       el.brushCursor.style.height = d + 'px';
     }
-    if (!drag) return;
     const g = toGrid(e);
-    if (drag.mode === 'wall') {
-      sim.wallStroke(drag.lx, drag.ly, g.x, g.y, state.brush);
-      drag.lx = g.x; drag.ly = g.y;
-    } else if (drag.mode === 'erase') {
-      sim.eraseStroke(drag.lx, drag.ly, g.x, g.y, state.brush);
-      drag.lx = g.x; drag.ly = g.y;
+    if (!drag) {
+      if (!showBrush) {
+        if (hitProbe(g) || (state.tool === 'source' && pickSource(g) >= 0)) {
+          el.canvas.style.cursor = 'grab';
+        } else if (hitScreen(g)) {
+          el.canvas.style.cursor = 'ew-resize';
+        } else {
+          el.canvas.style.cursor = '';
+        }
+      }
+      return;
+    }
+    if (drag.mode === 'wall' || drag.mode === 'erase') {
+      if (!drag.straight && e.shiftKey) {
+        drag.straight = true;
+        drag.sx = drag.lx;
+        drag.sy = drag.ly;
+        drag.baseSnap = sim.getMaskImageData();
+      }
+      if (drag.straight) {
+        const end = snapStraight(drag.sx, drag.sy, g.x, g.y);
+        sim.putMaskImageData(drag.baseSnap);
+        if (drag.mode === 'wall') sim.wallStroke(drag.sx, drag.sy, end.x, end.y, state.brush);
+        else sim.eraseStroke(drag.sx, drag.sy, end.x, end.y, state.brush);
+        drag.lx = end.x; drag.ly = end.y;
+      } else {
+        if (drag.mode === 'wall') sim.wallStroke(drag.lx, drag.ly, g.x, g.y, state.brush);
+        else sim.eraseStroke(drag.lx, drag.ly, g.x, g.y, state.brush);
+        drag.lx = g.x; drag.ly = g.y;
+      }
     } else if (drag.mode === 'pulse') {
       if (Math.hypot(g.x - drag.px, g.y - drag.py) > 20) {
         sim.impulse(g.x, g.y, 0.75, 5.5);
@@ -608,10 +883,18 @@
       if (s) { s.nx = Math.min(Math.max(g.x / sim.w, 0), 1); s.ny = Math.min(Math.max(g.y / sim.h, 0), 1); }
     } else if (drag.mode === 'probe') {
       setProbe(g.x / sim.w, g.y / sim.h);
+    } else if (drag.mode === 'screen') {
+      const nx = Math.min(0.95, Math.max(0.35, g.x / sim.w));
+      sim.screen.nx = nx;
+      handles.screenX.sync(nx);
+      updateScreenOverlay(true);
     }
   }
 
-  function onUp() { drag = null; }
+  function onUp() {
+    drag = null;
+    el.canvas.style.cursor = (state.tool === 'wall' || state.tool === 'erase') ? 'none' : '';
+  }
 
   /* ---------------- 暂停 / 单步 ---------------- */
 
@@ -620,6 +903,7 @@
     el.btnPause.innerHTML = p ? ICON_PLAY : ICON_PAUSE;
     el.btnPause.title = p ? t('btn.resume_title') : t('btn.pause_title');
     el.btnPause2.innerHTML = (p ? ICON_PLAY : ICON_PAUSE) + `<span>${p ? t('btn.resume') : t('btn.pause')}</span>`;
+    updateProbeAudio(p ? 0 : lastProbeRms, lastProbeFreq);
   }
 
   /** 单步推进:自动暂停后前进 3 个时间步(1/60 模拟秒),便于逐帧观察干涉/衍射过程 */
@@ -671,7 +955,7 @@
         if (g === 'view') sim.view = v;
         else if (g === 'pal') sim.pal = v;
         else if (g === 'bound') sim.bound = v;
-        else if (g === 'wallmat') { sim.wallMaterial = v; state.wallMat = v; }
+        else if (g === 'wallmat') { sim.wallMaterial = v; state.wallMat = v; syncBrushCursorMat(); }
         else if (g === 'speed') state.speed = v;
       });
     });
@@ -708,12 +992,28 @@
     el.scopeCanvas = $('#scopeCanvas');
     el.scopeCtx = el.scopeCanvas.getContext('2d');
     el.scopeRead = $('#scopeRead');
+    el.scopeListen = $('#scopeListen');
+    el.sceneCard = $('#sceneCard');
+    el.sceneCardTitle = $('#sceneCardTitle');
+    el.sceneCardDesc = $('#sceneCardDesc');
+    el.sceneCardTip = $('#sceneCardTip');
+    el.sceneCardToggle = $('#sceneCardToggle');
+    el.btnUndoWall = $('#btnUndoWall');
     el.btnScreen = $('#btnScreen');
     el.screenX = $('#screenX');
     el.saveExperiment = $('#saveExperiment');
     el.restoreExperiment = $('#restoreExperiment');
     el.saveExperiment.addEventListener('click', saveExperiment);
     el.restoreExperiment.addEventListener('click', restoreExperiment);
+    syncListenBtn();
+    el.scopeListen.addEventListener('click', () => setProbeAudio(!audioOn));
+    el.sceneCardToggle.addEventListener('click', () => {
+      cardCollapsed = !cardCollapsed;
+      updateSceneCard(false);
+    });
+    $('#sceneCardClose').addEventListener('click', () => { el.sceneCard.hidden = true; });
+    el.btnUndoWall.addEventListener('click', undoWall);
+    syncUndoBtn();
 
     // 场景标签
     buildSceneTabs();
@@ -765,6 +1065,9 @@
     $('#btnResetField').innerHTML = ICON_RESET;
     $('#btnShot').innerHTML = ICON_CAMERA;
     $('#btnShot').addEventListener('click', takeScreenshot);
+    $('#btnShare').innerHTML = ICON_SHARE;
+    $('#btnShare').addEventListener('click', shareSceneLink);
+    $('#btnShortcuts').innerHTML = ICON_KEYS;
 
     // 侧栏控件
     handles.newFreq = bindRange('#newFreq', (v) => { state.newFreq = v; }, (v) => v.toFixed(1) + ' Hz');
@@ -790,7 +1093,11 @@
     const reset = () => { sim.resetField(); resetMeasurements(); toast(t('toast.field_reset')); };
     $('#btnResetField2').addEventListener('click', reset);
     $('#btnResetField').addEventListener('click', reset);
-    $('#btnClearWalls').addEventListener('click', () => { sim.clearWalls(); toast(t('toast.walls_cleared')); });
+    $('#btnClearWalls').addEventListener('click', () => {
+      pushWallUndo();
+      sim.clearWalls();
+      toast(t('toast.walls_cleared'));
+    });
     $('#btnClearSrcs').addEventListener('click', () => {
       sim.sources.length = 0;
       select(-1);
@@ -799,10 +1106,54 @@
     });
     $('#scopeClose').addEventListener('click', clearProbe);
 
+    // 弹窗通用焦点管理与开关
+    const bindModal = (modalEl, closeBtnEl) => {
+      let prevFocus = null;
+      const close = () => { modalEl.hidden = true; prevFocus?.focus(); };
+      const open = () => { prevFocus = document.activeElement; modalEl.hidden = false; closeBtnEl.focus(); };
+      closeBtnEl.addEventListener('click', close);
+      modalEl.addEventListener('click', (ev) => { if (ev.target === modalEl) close(); });
+      modalEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); }
+        if (e.key === 'Tab') {
+          const focusable = [...modalEl.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]')];
+          const first = focusable[0], last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+      });
+      return { open, close };
+    };
+
+    const aboutDlg = bindModal($('#aboutModal'), $('#btnCloseAbout'));
+    $('#btnAbout').addEventListener('click', aboutDlg.open);
+    const keysDlg = bindModal($('#shortcutsModal'), $('#btnCloseShortcuts'));
+    $('#btnShortcuts').addEventListener('click', keysDlg.open);
+
     // 键盘
     window.addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
-          !$('#aboutModal').hidden || e.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      if (e.defaultPrevented || e.repeat) return;
+      const inEditable = !!e.target.closest('input, textarea, select, [contenteditable="true"]');
+      const aboutOpen = !$('#aboutModal').hidden;
+      const keysOpen = !$('#shortcutsModal').hidden;
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (!inEditable && !aboutOpen && !keysOpen) {
+          e.preventDefault();
+          undoWall();
+        }
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || inEditable) return;
+
+      if (e.key === '?' && !aboutOpen) {
+        e.preventDefault();
+        if (keysOpen) keysDlg.close();
+        else keysDlg.open();
+        return;
+      }
+
+      if (aboutOpen || keysOpen || e.target.closest('button')) return;
       if (e.code === 'Space') {
         e.preventDefault();
         setPaused(!state.paused);
@@ -812,25 +1163,14 @@
         reset();
       } else if (e.key === 's' || e.key === 'S') {
         stepOnce();
-      }
-    });
-
-    // 科学说明弹窗
-    const modal = $('#aboutModal');
-    let previousFocus=null;
-    const closeAbout=()=>{ modal.hidden=true; previousFocus?.focus(); };
-    $('#btnAbout').addEventListener('click', () => {
-      previousFocus=document.activeElement; modal.hidden=false; $('#btnCloseAbout').focus();
-    });
-    $('#btnCloseAbout').addEventListener('click', closeAbout);
-    modal.addEventListener('click', (ev) => { if (ev.target === modal) closeAbout(); });
-    modal.addEventListener('keydown', (e) => {
-      if (e.key==='Escape') { e.preventDefault(); closeAbout(); }
-      if (e.key==='Tab') {
-        const focusable=[...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex="0"]')];
-        const first=focusable[0], last=focusable[focusable.length-1];
-        if (e.shiftKey&&document.activeElement===first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey&&document.activeElement===last) { e.preventDefault(); first.focus(); }
+      } else if (e.key === 'v' || e.key === 'V') {
+        sim.view = sim.view === 0 ? 1 : 0;
+        syncSeg('view', sim.view);
+        toast(t('toast.view_switched', { name: t(sim.view === 0 ? 'view.wave' : 'view.intensity') }), 1800);
+      } else if (e.key === 'p' || e.key === 'P') {
+        sim.pal = (sim.pal + 1) % 3;
+        syncSeg('pal', sim.pal);
+        toast(t('toast.pal_switched', { name: t('pal.' + sim.pal) }), 1800);
       }
     });
 
@@ -866,6 +1206,8 @@
     setTool(state.tool);       // 更新底部提示
     setPaused(state.paused);   // 更新暂停/继续按钮
     syncScreenControls();      // 更新观察屏开关
+    syncListenBtn();           // 更新探针试听按钮
+    updateSceneCard(false);    // 更新常驻场景卡
     refreshCards();            // 重建波源卡片
     scopeDirty = true;
     hud(1);                    // 强制刷新 HUD 读数

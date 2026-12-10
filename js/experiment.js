@@ -22,7 +22,7 @@
         !range(setup.newFreq, 0.5, 8) || !range(setup.newAmp, 0.1, 1.5) ||
         !range(setup.C, 0.08, 0.70) || !range(setup.gain, 0.3, 4) ||
         ![0, 1].includes(setup.view) || ![0, 1, 2].includes(setup.pal) ||
-        ![0, 1].includes(setup.bound) || ![0, 1].includes(setup.wallMat) ||
+        ![0, 1].includes(setup.bound) || ![0, 1, 2].includes(setup.wallMat) ||
         !setup.screen || !range(setup.screen.nx, 0.35, 0.95) || typeof setup.screen.on !== 'boolean' ||
         (setup.probe !== null && !point(setup.probe)) ||
         !Array.isArray(setup.sources) || setup.sources.length > 8 || !setup.sources.every(validSource) ||
