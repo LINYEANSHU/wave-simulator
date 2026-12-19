@@ -1,40 +1,22 @@
-<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+**English** · [简体中文](README.zh-CN.md) · [MIT](LICENSE) · [CI](https://github.com/LINYEANSHU/wave-simulator/actions/workflows/ci.yml)
 
-<p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="WaveLab: a two-dimensional wave equation lab, with a diagram of double slits and an observation screen">
-</p>
+[![WaveLab • Three simulated wave fields from the CPU renderer](assets/readme/wave-fields.jpg)](https://linyeanshu.github.io/wave-simulator/)
 
-<p align="center">
-  <a href="https://linyeanshu.github.io/wave-simulator/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play%20Live%20Demo-GitHub%20Pages-0ea5e9?style=for-the-badge" alt="Launch WaveLab Live Demo"></a>
-</p>
+**[01 Double slit](https://linyeanshu.github.io/wave-simulator/?scene=slit2)　 ·　 [02 Convex lens](https://linyeanshu.github.io/wave-simulator/?scene=lens)　 ·　 [03 Dipole](https://linyeanshu.github.io/wave-simulator/?scene=dipole)**　 ·　 [Try CPU mode](https://linyeanshu.github.io/wave-simulator/?renderer=cpu)
 
-> **Try it instantly in your browser (zero install):** [https://linyeanshu.github.io/wave-simulator/](https://linyeanshu.github.io/wave-simulator/)
+## What changes when you close one slit?
 
+1. Open **Double slit**. Wait for both wavefronts to reach the dashed observation screen. Switch to time-averaged intensity and export the profile as CSV.
+2. Press `3` and paint a wall over one opening. Wait for the old field to fade. Which bright bands survive?
+3. Drag the screen further away. Pause with `Space` and export again. Compare the two profiles using `y_cell` and `mean_square_displacement`.
 
-**Draw sources and barriers, then watch propagation, interference and diffraction.**
-WaveLab advances a two-dimensional scalar wave equation with WebGL2 and measures waveforms and time-averaged intensity with a probe and observation screen.
+All three images above come from the CPU solver. The browser tries WebGL 2 first and switches to Canvas 2D when a floating-point render target is unavailable. The grid and time step stay the same. The simulation clock may run slower on a modest CPU.
 
-**[Download for Windows (x64)](https://github.com/LINYEANSHU/wave-simulator/releases/download/windows-v1.0.0/wave-simulator-windows-x64.zip)** · [Release notes](https://github.com/LINYEANSHU/wave-simulator/releases/tag/windows-v1.0.0)
+![WaveLab workspace with the observation screen and probe](assets/readme/windows-desktop.webp)
 
-Extract the ZIP and double-click `WaveLab.exe` inside the app folder. Keep the entire folder together when moving the app.
+## Run offline
 
-![Windows app showing the double-slit setup with a wave source, slits, a screen and a probe](assets/readme/windows-desktop.webp)
-
-<details>
-<summary>View the desktop and mobile browser interfaces</summary>
-
-<img src="assets/readme/current-desktop.png" alt="Current desktop interface: the initial propagation phase of the double-slit experiment, with wavefronts approaching the slits and controls on the right">
-
-<img src="assets/readme/current-mobile.png" width="390" alt="Mobile interface with horizontally selectable scenes, a wave field and probe above the controls">
-
-</details>
-
-[![CI](https://github.com/LINYEANSHU/wave-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/LINYEANSHU/wave-simulator/actions/workflows/ci.yml)
-[MIT](LICENSE) · Vanilla JavaScript / WebGL2 · No browser build step · English / 中文
-
-## Start with double-slit interference
-
-Open `index.html` in a browser to load the double-slit scene, or start a local server with Python 3:
+Open `index.html` after downloading the repository, or start a local server with Python 3.
 
 ```bash
 git clone https://github.com/LINYEANSHU/wave-simulator.git
@@ -42,22 +24,19 @@ cd wave-simulator
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Open **http://127.0.0.1:8080**. All scripts and assets are in the repository; no runtime downloads or dependency installation are needed.
+Open [localhost:8080](http://127.0.0.1:8080/). For the [Windows x64 v1.0.0](https://github.com/LINYEANSHU/wave-simulator/releases/download/windows-v1.0.0/wave-simulator-windows-x64.zip) build, extract the whole ZIP and launch `WaveLab.exe`. Use the current source for CPU fallback and CSV export.
 
-The browser needs **WebGL2** and **`EXT_color_buffer_float`**. Initialization failures appear on the page. Use a modern Chrome, Edge or Firefox configuration that supports both.
-
-1. Wait for the wavefront to pass through the slits and reach the dashed observation screen.
-2. Select the time-averaged intensity view and watch the fringes develop.
-3. Change the source frequency or erase part of a wall to change the slit width; compare the patterns.
-4. Place a probe to inspect a local waveform. Pause and step through changes, or export a PNG with the camera button.
-
-## Thirteen editable scenes
+## Seventeen editable scenes
 
 Presets place sources, barriers and measurement tools. You can continue editing after loading any scene.
 
 | Scene | What to observe |
 | --- | --- |
 | Double-slit interference | Time-averaged screen fringes |
+| [Convex lens](https://linyeanshu.github.io/wave-simulator/?scene=lens) | Move the screen through the focal spot |
+| [Prism refraction](https://linyeanshu.github.io/wave-simulator/?scene=prism) | Follow the bend at each surface |
+| [Mach cone](https://linyeanshu.github.io/wave-simulator/?scene=mach) | Look for the envelope behind a fast source |
+| [Phased array](https://linyeanshu.github.io/wave-simulator/?scene=phased) | See how a phase offset steers the beam |
 | Single-slit diffraction | Slit width and lateral spreading |
 | Huygens' principle | Directional beams from multiple slits |
 | Opposing standing waves | Fixed nodes and antinodes |
@@ -91,7 +70,7 @@ The probe shows displacement over time and measured frequency. The observation s
 
 The solver advances `∂²u/∂t² = c²∇²u` with explicit second-order central differences and a fixed timestep `Δt = 1/180`. The UI constrains the Courant number `C = cΔt/Δx` to 0.08–0.70, below the two-dimensional stability limit `1/√2`.
 
-A fragment shader advances double-buffered floating-point field textures. Reflective walls impose `u = 0`; absorbing walls add damping. The outer boundary can use a sponge layer or reflection. Physics uses fixed steps; at low frame rates, accumulated time is discarded to bound the computation.
+In WebGL mode, a fragment shader advances double-buffered floating-point field textures. Reflective walls impose `u = 0`; absorbing walls add damping. The outer boundary can use a sponge layer or reflection. Physics uses fixed steps; at low frame rates, accumulated time is discarded to bound the computation.
 
 Open **Scientific Notes** in the app for the full explanation. Keep roughly 10 or more cells per wavelength to reduce numerical dispersion. Absorbers can still reflect some waves. This is a linear two-dimensional scalar model, without the full fluid dynamics of real water waves.
 
@@ -100,7 +79,8 @@ Open **Scientific Notes** in the app for the full explanation. Keep roughly 10 o
 | File | Responsibility |
 | --- | --- |
 | [sim.js](js/sim.js) / [glutil.js](js/glutil.js) | FDTD, WebGL2 rendering and measurement readback |
-| [scenes.js](js/scenes.js) | Thirteen teaching scenes |
+| [cpu.js](js/cpu.js) | CPU field updates, Canvas 2D and profile sampling |
+| [scenes.js](js/scenes.js) | Seventeen teaching scenes |
 | [ui.js](js/ui.js) / [i18n.js](js/i18n.js) | Tools, measurement panels and bilingual text |
 | [main.js](js/main.js) | Fixed-timestep loop and canvas sizing |
 
@@ -111,6 +91,8 @@ Get-ChildItem js -Recurse -Filter *.js | ForEach-Object { node --check $_.FullNa
 ```
 
 Syntax checks do not cover shader compilation, numerical accuracy or device performance. Recheck wave propagation and measurements in the browser after changing the numerical model.
+
+Run `node --test tests/*.test.cjs` for numerical and experiment checks. The optional [browser benchmark](tests/renderer.bench.cjs) compares both solvers and checks CSV export. It needs Playwright, Chrome and revision `0854b3c` in the local Git history.
 
 ### Build the Windows app
 

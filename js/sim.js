@@ -310,19 +310,10 @@
 
   const TAU = Math.PI * 2;
 
-  class WaveSim {
+  // 两个后端共享波源相位、运动、画笔和测量坐标，CPU 模式不改变场景比例。
+  class WaveField {
     constructor(canvas) {
       this.canvas = canvas;
-      const gl = canvas.getContext('webgl2', {
-        antialias: false, alpha: false, depth: false, stencil: false,
-        powerPreference: 'high-performance',
-      });
-      if (!gl) throw new Error(WL.t('err.webgl2'));
-      this.gl = gl;
-      if (!gl.getExtension('EXT_color_buffer_float')) {
-        throw new Error(WL.t('err.ext'));
-      }
-
       this.sources = [];        // 由 UI 维护:{nx, ny, freq, amp, type, on, sel, phase, phase0, motion, color}
       this.C = 0.62;            // Courant 数
       this.bound = 0;           // 0 吸收 / 1 反射
@@ -337,6 +328,172 @@
       this.probe = null;        // {nx, ny} 探针
       this.screen = { nx: 0.72, on: false }; // 观察屏位置(归一化)
       this._spongeW = Math.max(14, 540 * 0.11); // 海绵层宽度,随网格尺寸在 setSize 中更新
+      this._overlayRevision = 0;
+    }
+
+    _advanceSources(dt) {
+      this.t += dt;
+      this.fieldRevision++;
+      const dph = TAU * dt;
+      // 热路径:索引循环替代 for...of(避免每子步创建数组迭代器)
+      const srcs = this.sources;
+      for (let i = 0; i < srcs.length; i++) {
+        const s = srcs[i];
+        // 运动波源(多普勒演示):归一化速度,范围边界往复
+        if (s.motion) {
+          const m = s.motion;
+          s.nx += (m.ux || 0) * dt;
+          s.ny += (m.uy || 0) * dt;
+          if (m.minX != null && s.nx < m.minX) { s.nx = m.minX; m.ux = Math.abs(m.ux || 0); }
+          if (m.maxX != null && s.nx > m.maxX) { s.nx = m.maxX; m.ux = -Math.abs(m.ux || 0); }
+          if (m.minY != null && s.ny < m.minY) { s.ny = m.minY; m.uy = Math.abs(m.uy || 0); }
+          if (m.maxY != null && s.ny > m.maxY) { s.ny = m.maxY; m.uy = -Math.abs(m.uy || 0); }
+        }
+        s.phase = (s.phase + s.freq * dph) % TAU;
+      }
+    }
+
+    /* ---------- 障碍绘制(CPU 画布 → 纹理) ---------- */
+    _markMask() { this.maskDirty = true; }
+    _wallColor(mat = this.wallMaterial) {
+      if (mat === 1) return '#00ff00';
+      if (mat === 2) return '#0000ff';
+      return '#ff0000';
+    }
+    wallDot(x, y, r, mat) {
+      const c = this.maskCtx;
+      c.fillStyle = this._wallColor(mat != null ? mat : this.wallMaterial);
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+      this._markMask();
+    }
+    wallStroke(x0, y0, x1, y1, r, mat) {
+      const c = this.maskCtx;
+      c.strokeStyle = this._wallColor(mat != null ? mat : this.wallMaterial);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.lineWidth = r * 2;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      this._markMask();
+    }
+    eraseStroke(x0, y0, x1, y1, r) {
+      const c = this.maskCtx;
+      c.strokeStyle = '#000';
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.lineWidth = r * 2;
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      this._markMask();
+    }
+    eraseDot(x, y, r) {
+      const c = this.maskCtx;
+      c.fillStyle = '#000';
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+      this._markMask();
+    }
+    wallRect(x, y, w, h, mat = 0) {
+      this.maskCtx.fillStyle = this._wallColor(mat);
+      this.maskCtx.fillRect(x, y, w, h);
+      this._markMask();
+    }
+    glassPoly(points) {
+      if (!points || points.length < 3) return;
+      const c = this.maskCtx;
+      c.fillStyle = '#0000ff';
+      c.beginPath();
+      c.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
+      c.closePath();
+      c.fill();
+      this._markMask();
+    }
+    glassLens(cx, cy, halfH, radius) {
+      const a = Math.max(4, halfH);
+      const R = Math.max(a + 2, radius);
+      const sag = R - Math.sqrt(R * R - a * a);
+      const steps = 48;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const dy = -a + (2 * a * i) / steps;
+        const dx = Math.sqrt(Math.max(0, R * R - dy * dy)) - (R - sag);
+        pts.push([cx + dx, cy + dy]);
+      }
+      for (let i = steps; i >= 0; i--) {
+        const dy = -a + (2 * a * i) / steps;
+        const dx = Math.sqrt(Math.max(0, R * R - dy * dy)) - (R - sag);
+        pts.push([cx - dx, cy + dy]);
+      }
+      this.glassPoly(pts);
+    }
+    getMaskImageData() {
+      return this.maskCtx.getImageData(0, 0, this.w, this.h);
+    }
+    putMaskImageData(imgData) {
+      if (!imgData) return;
+      if (imgData.width === this.w && imgData.height === this.h) {
+        this.maskCtx.putImageData(imgData, 0, 0);
+      } else {
+        const tmp = document.createElement('canvas');
+        tmp.width = imgData.width;
+        tmp.height = imgData.height;
+        tmp.getContext('2d').putImageData(imgData, 0, 0);
+        this.maskCtx.fillStyle = '#000';
+        this.maskCtx.fillRect(0, 0, this.w, this.h);
+        this.maskCtx.imageSmoothingEnabled = false;
+        this.maskCtx.drawImage(tmp, 0, 0, this.w, this.h);
+      }
+      this._markMask();
+    }
+    clearWalls() {
+      this.maskCtx.fillStyle = '#000';
+      this.maskCtx.fillRect(0, 0, this.w, this.h);
+      this._markMask();
+    }
+    restoreWallMask(image) {
+      const canvas = document.createElement('canvas');
+      canvas.width = this.w;
+      canvas.height = this.h;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, 0, 0, this.w, this.h);
+      this.maskCanvas = canvas;
+      this.maskCtx = ctx;
+      this._markMask();
+    }
+    /**
+     * 存储观察屏几何(由 UI 按帧回读后构建),render() 在场绘制完成后同帧叠加,
+     * 保证合成器采样到的每一帧都同时包含场与几何。
+     * dash: LINES 顶点对; curve: LINE_STRIP; fill: TRIANGLE_STRIP。
+     * 各数组可为复用缓冲,配合 fillN/dashN/curveN 给出实际使用的元素个数;
+     * 未提供计数字段时退回数组长度(兼容一次性分配的数组)。
+     */
+    setOverlayGeometry(g) {
+      if (g || this._overlayGeom) this._overlayRevision++;
+      this._overlayGeom = g;
+    }
+
+    // 暂停时冻结波源标记，仍允许移动探针、改配色、绘制、单步与截图。
+    needsPaint(paused) {
+      if (!paused) { this._pausedFrame = null; return true; }
+      const parts = [this.fieldRevision, this._overlayRevision, this.view, this.pal, this.gain,
+        this.probe?.nx, this.probe?.ny];
+      for (const s of this.sources) parts.push(s.nx, s.ny, s.type, s.on, s.sel);
+      const key = parts.join(',');
+      const changed = this.maskDirty || this._pausedFrame !== key;
+      this._pausedFrame = key;
+      return changed;
+    }
+  }
+
+  class WaveSim extends WaveField {
+    constructor(canvas) {
+      super(canvas);
+      const gl = canvas.getContext('webgl2', {
+        antialias: false, alpha: false, depth: false, stencil: false,
+        powerPreference: 'high-performance',
+      });
+      if (!gl) throw new Error(WL.t('err.webgl2'));
+      this.gl = gl;
+      if (!gl.getExtension('EXT_color_buffer_float')) {
+        throw new Error(WL.t('err.ext'));
+      }
 
       this._quadVao = gl.createVertexArray();
       this._buildPrograms();
@@ -496,110 +653,6 @@
       while (gl.getError() !== gl.NO_ERROR) {} // 清理尺寸迁移期间的残留错误码
     }
 
-    /* ---------- 障碍绘制(CPU 画布 → 纹理) ---------- */
-    _markMask() { this.maskDirty = true; }
-    _wallColor(mat = this.wallMaterial) {
-      if (mat === 1) return '#00ff00';
-      if (mat === 2) return '#0000ff';
-      return '#ff0000';
-    }
-    wallDot(x, y, r, mat) {
-      const c = this.maskCtx;
-      c.fillStyle = this._wallColor(mat != null ? mat : this.wallMaterial);
-      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-      this._markMask();
-    }
-    wallStroke(x0, y0, x1, y1, r, mat) {
-      const c = this.maskCtx;
-      c.strokeStyle = this._wallColor(mat != null ? mat : this.wallMaterial);
-      c.lineCap = 'round'; c.lineJoin = 'round';
-      c.lineWidth = r * 2;
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      this._markMask();
-    }
-    eraseStroke(x0, y0, x1, y1, r) {
-      const c = this.maskCtx;
-      c.strokeStyle = '#000';
-      c.lineCap = 'round'; c.lineJoin = 'round';
-      c.lineWidth = r * 2;
-      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-      this._markMask();
-    }
-    eraseDot(x, y, r) {
-      const c = this.maskCtx;
-      c.fillStyle = '#000';
-      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-      this._markMask();
-    }
-    wallRect(x, y, w, h, mat = 0) {
-      this.maskCtx.fillStyle = this._wallColor(mat);
-      this.maskCtx.fillRect(x, y, w, h);
-      this._markMask();
-    }
-    glassPoly(points) {
-      if (!points || points.length < 3) return;
-      const c = this.maskCtx;
-      c.fillStyle = '#0000ff';
-      c.beginPath();
-      c.moveTo(points[0][0], points[0][1]);
-      for (let i = 1; i < points.length; i++) c.lineTo(points[i][0], points[i][1]);
-      c.closePath();
-      c.fill();
-      this._markMask();
-    }
-    glassLens(cx, cy, halfH, radius) {
-      const a = Math.max(4, halfH);
-      const R = Math.max(a + 2, radius);
-      const sag = R - Math.sqrt(R * R - a * a);
-      const steps = 48;
-      const pts = [];
-      for (let i = 0; i <= steps; i++) {
-        const dy = -a + (2 * a * i) / steps;
-        const dx = Math.sqrt(Math.max(0, R * R - dy * dy)) - (R - sag);
-        pts.push([cx + dx, cy + dy]);
-      }
-      for (let i = steps; i >= 0; i--) {
-        const dy = -a + (2 * a * i) / steps;
-        const dx = Math.sqrt(Math.max(0, R * R - dy * dy)) - (R - sag);
-        pts.push([cx - dx, cy + dy]);
-      }
-      this.glassPoly(pts);
-    }
-    getMaskImageData() {
-      return this.maskCtx.getImageData(0, 0, this.w, this.h);
-    }
-    putMaskImageData(imgData) {
-      if (!imgData) return;
-      if (imgData.width === this.w && imgData.height === this.h) {
-        this.maskCtx.putImageData(imgData, 0, 0);
-      } else {
-        const tmp = document.createElement('canvas');
-        tmp.width = imgData.width;
-        tmp.height = imgData.height;
-        tmp.getContext('2d').putImageData(imgData, 0, 0);
-        this.maskCtx.fillStyle = '#000';
-        this.maskCtx.fillRect(0, 0, this.w, this.h);
-        this.maskCtx.imageSmoothingEnabled = false;
-        this.maskCtx.drawImage(tmp, 0, 0, this.w, this.h);
-      }
-      this._markMask();
-    }
-    clearWalls() {
-      this.maskCtx.fillStyle = '#000';
-      this.maskCtx.fillRect(0, 0, this.w, this.h);
-      this._markMask();
-    }
-    restoreWallMask(image) {
-      const canvas = document.createElement('canvas');
-      canvas.width = this.w;
-      canvas.height = this.h;
-      const ctx = canvas.getContext('2d');
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, 0, 0, this.w, this.h);
-      this.maskCanvas = canvas;
-      this.maskCtx = ctx;
-      this._markMask();
-    }
     flushMask() {
       if (!this.maskDirty) return;
       const gl = this.gl;
@@ -665,25 +718,7 @@
       let t = this.texA; this.texA = this.texB; this.texB = t;
       let f = this.fboA; this.fboA = this.fboB; this.fboB = f;
 
-      this.t += dt;
-      this.fieldRevision++;
-      const dph = TAU * dt;
-      // 热路径:索引循环替代 for...of(避免每子步创建数组迭代器)
-      const srcs = this.sources;
-      for (let i = 0; i < srcs.length; i++) {
-        const s = srcs[i];
-        // 运动波源(多普勒演示):归一化速度,范围边界往复
-        if (s.motion) {
-          const m = s.motion;
-          s.nx += (m.ux || 0) * dt;
-          s.ny += (m.uy || 0) * dt;
-          if (m.minX != null && s.nx < m.minX) { s.nx = m.minX; m.ux = Math.abs(m.ux || 0); }
-          if (m.maxX != null && s.nx > m.maxX) { s.nx = m.maxX; m.ux = -Math.abs(m.ux || 0); }
-          if (m.minY != null && s.ny < m.minY) { s.ny = m.minY; m.uy = Math.abs(m.uy || 0); }
-          if (m.maxY != null && s.ny > m.maxY) { s.ny = m.maxY; m.uy = -Math.abs(m.uy || 0); }
-        }
-        s.phase = (s.phase + s.freq * dph) % TAU;
-      }
+      this._advanceSources(dt);
     }
 
     /** 注入一次高斯脉冲(石子落水) */
@@ -790,15 +825,6 @@
       if (!this._colBuf || this._colBuf.length !== this.h * 4) this._colBuf = new Float32Array(this.h * 4);
     }
 
-    /**
-     * 存储观察屏几何(由 UI 按帧回读后构建),render() 在场绘制完成后同帧叠加,
-     * 保证合成器采样到的每一帧都同时包含场与几何。
-     * dash: LINES 顶点对; curve: LINE_STRIP; fill: TRIANGLE_STRIP。
-     * 各数组可为复用缓冲,配合 fillN/dashN/curveN 给出实际使用的元素个数;
-     * 未提供计数字段时退回数组长度(兼容一次性分配的数组)。
-     */
-    setOverlayGeometry(g) { this._overlayGeom = g; }
-
     _drawOverlayGeom() {
       const g = this._overlayGeom;
       if (!g) return;
@@ -837,5 +863,6 @@
     }
   }
 
+  WL.WaveField = WaveField;
   WL.WaveSim = WaveSim;
 })();

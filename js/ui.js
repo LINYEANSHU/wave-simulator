@@ -402,12 +402,28 @@
     const on = sim.screen.on;
     el.btnScreen.setAttribute('aria-pressed', on ? 'true' : 'false');
     el.btnScreen.textContent = on ? t('screen.on') : t('screen.off');
+    el.exportScreen.disabled = !on;
     el.screenX.disabled = !on;
     el.screenX.closest('.ctl').style.opacity = on ? '1' : '0.4';
   }
 
   function ensureScreenBuf() {
     if (!screenBuf || screenBuf.length !== sim.h * 2) screenBuf = new Float32Array(sim.h * 2);
+  }
+
+  function exportScreen() {
+    if (!sim.screen.on) return;
+    updateScreenOverlay();
+    const x = Math.min(sim.w - 1, Math.round(sim.screen.nx * sim.w));
+    const rows = ['time_s,x_cell,y_cell,displacement,mean_square_displacement'];
+    for (let y = 0; y < sim.h; y++) {
+      rows.push([sim.t, x, y, screenBuf[y], screenBuf[y + sim.h]].join(','));
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'WaveLab-' + state.scene + '-x' + x + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
 
   /* 观察屏几何复用缓冲:避免每 2 帧分配 3 个 JS 数组 + 3 个 Float32Array 的 GC 压力 */
@@ -493,6 +509,7 @@
     // 正确性依据:未开 preserveDrawingBuffer 时,画布绘图缓冲在"合成之后、下一帧之前"
     // 才会被清空;本函数在同一个同步任务内先 render 再 drawImage 拷贝到 2D 画布,
     // 像素必然完整,之后的异步 toBlob 也只读取 2D 副本,与 GL 画布无关。
+    updateScreenOverlay();
     WL.sim.render(performance.now() / 1000);
     const c = el.canvas;
     const copy = document.createElement('canvas');
@@ -887,7 +904,6 @@
       const nx = Math.min(0.95, Math.max(0.35, g.x / sim.w));
       sim.screen.nx = nx;
       handles.screenX.sync(nx);
-      updateScreenOverlay(true);
     }
   }
 
@@ -921,7 +937,7 @@
     hudAcc += dt;
     if (hudAcc < 0.4) return;
     hudAcc = 0;
-    el.chipGrid.textContent = `${t('hud.grid')} ${sim.w}×${sim.h}`;
+    el.chipGrid.textContent = `${sim.cpu ? 'CPU · ' : ''}${t('hud.grid')} ${sim.w}×${sim.h}`;
     // 波速读数:v = c = C·Δx/Δt = C × 180 格/秒(Δx = 1 格,Δt = 1/180)
     const v = sim.C * (WL.DT_RATE || 180);
     el.chipV.textContent = `v ≈ ${Math.round(v)} ${t('hud.cells_ps')}`;
@@ -933,7 +949,7 @@
       el.chipLambda.textContent = 'λ —';
     }
     el.chipC.textContent = `C = ${sim.C.toFixed(2)}`;
-    el.chipFps.textContent = `${Math.round(fpsEma)} FPS`;
+    el.chipFps.textContent = state.paused ? t('btn.pause') : `${Math.round(fpsEma)} FPS`;
   }
 
   /* ---------------- 分段控件 ---------------- */
@@ -967,7 +983,10 @@
     frameNo++;
     sampleProbe();
     if (scopeDirty) { drawScope(); scopeDirty = false; }
-    if (frameNo % 2 === 0) updateScreenOverlay();
+    // 合并同帧连续拖动，只回读最后一列；暂停与单步时也同步当前帧。
+    if (sim.screen.on && (sampledColumn !== sim.screen.nx || state.paused || frameNo % 2 === 0)) {
+      updateScreenOverlay();
+    }
   }
 
   /* ---------------- 初始化 ---------------- */
@@ -1000,6 +1019,8 @@
     el.sceneCardToggle = $('#sceneCardToggle');
     el.btnUndoWall = $('#btnUndoWall');
     el.btnScreen = $('#btnScreen');
+    el.exportScreen = $('#exportScreen');
+    el.exportScreen.addEventListener('click', exportScreen);
     el.screenX = $('#screenX');
     el.saveExperiment = $('#saveExperiment');
     el.restoreExperiment = $('#restoreExperiment');
@@ -1075,7 +1096,7 @@
     handles.speed = bindRange('#speed', (v) => { sim.C = v / 100; }, (v) => (v / 100).toFixed(2));
     handles.gain = bindRange('#gain', (v) => { sim.gain = v; }, (v) => v.toFixed(2));
     handles.brush = bindRange('#brush', (v) => { state.brush = v; }, (v) => v + ' ' + t('hud.cells'));
-    handles.screenX = bindRange('#screenX', (v) => { sim.screen.nx = v; syncOverlaySize(); }, (v) => (v * 100).toFixed(0) + '%');
+    handles.screenX = bindRange('#screenX', (v) => { sim.screen.nx = v; }, (v) => (v * 100).toFixed(0) + '%');
     el.btnScreen.addEventListener('click', () => {
       sim.screen.on = !sim.screen.on;
       syncScreenControls();
@@ -1197,7 +1218,12 @@
   }
 
   function syncSceneTabs() {
-    $$('#sceneTabs .scene-tab').forEach((b) => b.classList.toggle('active', b.dataset.scene === state.scene));
+    $$('#sceneTabs .scene-tab').forEach((b) => {
+      const active = b.dataset.scene === state.scene;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+      if (active) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
   }
 
   /** 语言切换后重绘全部动态文案(静态节点由 i18n.applyAll 处理) */

@@ -69,12 +69,29 @@
   }
 
   function boot() {
-    const canvas = document.getElementById('glcanvas');
-    try {
-      WL.sim = new WL.WaveSim(canvas);
-    } catch (err) {
-      fatal(t('fatal.init', { msg: err.message }));
-      return;
+    let canvas = document.getElementById('glcanvas');
+    const params = new URLSearchParams(location.search);
+    if (params.get('renderer') !== 'cpu') {
+      try {
+        WL.sim = new WL.WaveSim(canvas);
+      } catch (err) {
+        // 有些设备能创建 WebGL2 上下文却不能渲染浮点纹理。已绑定的 canvas 无法转为 2D。
+        console.warn('WaveLab: using Canvas 2D.', err.message);
+        const blank = canvas.cloneNode(false);
+        canvas.replaceWith(blank);
+        canvas = blank;
+      }
+    }
+    if (!WL.sim) {
+      try {
+        WL.sim = new WL.CpuSim(canvas);
+      } catch (err) {
+        fatal(t('fatal.init', { msg: err.message }));
+        return;
+      }
+      const note = document.querySelector('.foot-note');
+      note.dataset.i18n = 'foot.cpu';
+      note.textContent = t('foot.cpu');
     }
 
     let contextLost = false;
@@ -99,7 +116,6 @@
 
     WL.ui.init();
     fit(true);
-    const params = new URLSearchParams(location.search);
     const reqScene = params.get('scene');
     const initialScene = (reqScene && Object.hasOwn(WL.SCENES, reqScene)) ? reqScene : 'slit2';
     WL.ui.loadScene(initialScene, true);
@@ -132,7 +148,9 @@
         } else {
           acc += dt * (WL.ui.state.speed || 1);
           let n = 0;
-          while (acc >= WL.DT && n < MAX_SUBSTEPS) {
+          // CPU 占用界面线程，为输入与绘制预留时间；不增大物理步长。
+          const limit = WL.sim.cpu ? 4 : MAX_SUBSTEPS;
+          while (acc >= WL.DT && n < limit) {
             WL.sim.step(WL.DT);
             acc -= WL.DT;
             n++;
@@ -143,8 +161,8 @@
         acc = 0;
       }
 
-      WL.sim.render(now / 1000);
       WL.ui.perFrame();
+      if (WL.sim.needsPaint(WL.ui.state.paused)) WL.sim.render(now / 1000);
       WL.ui.hud(dt);
     }
 

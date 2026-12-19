@@ -69,6 +69,7 @@
       'meas.lab': '测量',
       'meas.title': '沿屏线读取时均强度 |u|² 剖面,定量观察干涉条纹',
       'screen.on': '观察屏 · 开',
+      'screen.export': '导出当前观察屏的位移和时均强度为 CSV',
       'screen.off': '观察屏 · 关',
       'screen.pos': '屏位置',
       'screen.pos_title': '观察屏的竖直位置(占画布宽度的百分比)',
@@ -106,6 +107,7 @@
 
       'sec.actions': '操作',
       'foot.note': 'FDTD · WebGL2 · 全部计算在本地 GPU 完成',
+      'foot.cpu': 'FDTD · CPU 兼容模式 · 本地计算',
       'experiment.title': '实验存档',
       'experiment.save': '保存实验',
       'experiment.restore': '恢复实验',
@@ -156,7 +158,8 @@
       'keys.q': '显示 / 隐藏快捷键一览',
 
       'fatal.title': '无法启动模拟',
-      'fatal.tip': '请使用最新版 Chrome / Edge / Firefox 打开本页面（需要支持 WebGL2 与浮点纹理渲染）。',
+      'fatal.tip': '请在支持 Canvas 2D 的现代浏览器中打开本页面。',
+      'err.canvas': '无法创建 Canvas 2D 上下文',
       'fatal.init': '初始化失败:{msg}',
       'fatal.ctxlost': 'WebGL 上下文丢失,请刷新页面。',
       'err.webgl2': '无法创建 WebGL2 上下文',
@@ -186,7 +189,7 @@
       'about.limits.3': '吸波墙为强阻尼近似，垂直入射吸收良好，掠入射仍有部分反射。',
       'about.limits.4': '真实水面重力波是非线性色散系统，此处为线性、非色散近似；定性现象（干涉、衍射、多普勒、拍）一致。',
       'about.perf.h': '性能与隐私',
-      'about.perf.p': '全部计算在浏览器本地完成：WebGL2 fragment shader 上运行 FDTD，约百万格点 × 180 子步/秒（1× 流速），无任何数据上传或外部依赖。',
+      'about.perf.p': '使用本地 WebGL2 计算。无法渲染浮点纹理时自动切换到 CPU 和 Canvas 2D。每模拟秒推进 180 步。设备较慢时模拟时钟会放慢。',
     },
 
     /* ---------------- English ---------------- */
@@ -247,6 +250,7 @@
       'meas.lab': 'Measure',
       'meas.title': 'Read the time-averaged |u|² profile along the screen line to inspect fringes quantitatively',
       'screen.on': 'Screen · on',
+      'screen.export': 'Export displacement and time-averaged intensity along the screen as CSV',
       'screen.off': 'Screen · off',
       'screen.pos': 'Screen position',
       'screen.pos_title': 'Vertical position of the screen (percentage of canvas width)',
@@ -284,6 +288,7 @@
 
       'sec.actions': 'Actions',
       'foot.note': 'FDTD · WebGL2 · all computation runs on your local GPU',
+      'foot.cpu': 'FDTD · CPU compatibility mode · local simulation',
       'experiment.title': 'Experiment Save',
       'experiment.save': 'Save Experiment',
       'experiment.restore': 'Restore Experiment',
@@ -334,7 +339,8 @@
       'keys.q': 'Show / hide this shortcuts guide',
 
       'fatal.title': 'The simulation cannot start',
-      'fatal.tip': 'Open this page with an up-to-date Chrome, Edge or Firefox (WebGL2 and float-texture rendering are required).',
+      'fatal.tip': 'Open the page in a modern browser with Canvas 2D support.',
+      'err.canvas': 'Could not create a Canvas 2D context',
       'fatal.init': 'Initialization failed: {msg}',
       'fatal.ctxlost': 'WebGL context lost — please reload the page.',
       'err.webgl2': 'Could not create a WebGL2 context',
@@ -364,7 +370,7 @@
       'about.limits.3': 'The absorbing wall is a strong-damping approximation: absorption is good at normal incidence, but grazing angles still reflect partially.',
       'about.limits.4': 'Real surface gravity waves are nonlinear and dispersive; this simulation is linear and dispersion-free. The qualitative phenomena (interference, diffraction, Doppler, beats) carry over.',
       'about.perf.h': 'Performance & privacy',
-      'about.perf.p': 'Everything runs locally in your browser: the FDTD loop executes in a WebGL2 fragment shader at roughly one million cells × 180 substeps per second (at 1× speed). Nothing is uploaded, and there are no external dependencies.',
+      'about.perf.p': 'The simulation runs locally with WebGL2. If float rendering is unavailable, it switches to the CPU and Canvas 2D. Each simulated second takes 180 steps. The simulation clock may slow down on slower devices.',
     },
   };
 

@@ -67,14 +67,16 @@ button { font-family: inherit; }
 .scene-tabs {
   flex: 1;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
+  justify-content: safe center;
   gap: 4px;
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
   padding: 4px 0;
 }
-.scene-tabs::-webkit-scrollbar { display: none; }
+.scene-tabs::-webkit-scrollbar { height: 7px; }
+.scene-tabs::-webkit-scrollbar-thumb { border-width: 1px; }
 .scene-tab {
   flex: none;
   padding: 6px 13px;
@@ -723,10 +725,13 @@ input { caret-color: var(--accent); }
 button:disabled { cursor: not-allowed; }
 .modal-body { overscroll-behavior: contain; }
 @media (max-width: 480px) {
-  .topbar { gap: 8px; }
+  .topbar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .logo, .top-actions .btn { grid-column: span 2; grid-row: 1; }
+  .scene-tabs { grid-column: 1 / -1; }
   .logo { gap: 6px; }
-  .top-actions { gap: 4px; }
-  .top-actions .btn { padding: 7px 8px; }
+  .top-actions { display: contents; }
+  .top-actions .icon-btn { width: 100%; }
+  .top-actions .btn { padding: 7px 3px; }
   .tool-btn { min-width: 40px; min-height: 40px; }
   .chips { max-width: calc(100% - 16px); flex-wrap: wrap; }
   .scene-card { max-width: calc(100% - 66px); }
